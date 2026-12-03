@@ -17,6 +17,19 @@ CHAT_MODEL = "gemini-2.5-flash"  # fast + free-tier friendly
 TOP_K = 5  # how many anime chunks to retrieve per query
 
 
+def _to_text(content) -> str:
+    """Gemini can return .content as a plain string OR a list of content
+    blocks. Always convert to a plain string."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "".join(
+            part if isinstance(part, str) else part.get("text", "")
+            for part in content
+        )
+    return str(content)
+
+
 def retrieve_anime(query: str, k: int = TOP_K):
     """Returns the top-k most relevant anime for a query, each with
     similarity score and source metadata. Over-fetches and deduplicates
@@ -50,7 +63,7 @@ def generate_answer(query: str, results) -> str:
     llm = ChatGoogleGenerativeAI(model=CHAT_MODEL, temperature=0.4)
     prompt = _build_prompt(query, context)
     response = llm.invoke(prompt)
-    return response.content
+    return _to_text(response.content)
 
 
 def generate_answer_stream(query: str, results):
@@ -63,8 +76,9 @@ def generate_answer_stream(query: str, results):
     prompt = _build_prompt(query, context)
 
     for chunk in llm.stream(prompt):
-        if chunk.content:
-            yield chunk.content
+        text = _to_text(chunk.content)
+        if text:
+            yield text
 
 
 def _build_prompt(query: str, context: str) -> str:
